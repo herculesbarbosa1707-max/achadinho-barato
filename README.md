@@ -26,8 +26,16 @@ administrativo, histórico de preço e rastreamento de cliques.
   modo demo). Mercado Livre, Amazon e Magalu seguem *stub*.
 - **Importador Shopee** — `/admin/importar` e `POST /api/admin/import-shopee`:
   upsert de produtos, histórico de preço e radar de queda real (≥10%).
-- **Posts de achados** — `/admin/posts`: rascunhos Threads/Instagram com
+- **Posts de achados** — `/admin/posts`: rascunhos Threads/Instagram/Facebook com
   aprovação manual (`post_drafts`); nada é postado automaticamente.
+- **Cupom** — regra: sempre que tiver cupom real, ele vai no post
+  (linha `🎟️ CUPOM: CODIGO` antes do link), no card e na página do
+  produto (selo "🎟️ Tem cupom" + botão copiar). A API de afiliados da
+  Shopee **não expõe cupom/voucher** (`productOfferV2`/`shopOfferV2`/
+  `shopeeOfferV2` não têm esse campo), então o cupom é cadastrado à mão
+  no admin (edição da oferta: código + nota) quando a Shopee solta —
+  nunca inventar cupom. A importação não apaga cupom manual. Banco:
+  rode `supabase/migration-cupom.sql` no SQL Editor.
 - **Relatório** — `/admin/relatorio`: cliques do site + conversão/comissão
   Shopee. Veja `PLANO.md` para a ordem deploy → chave → importação → posts.
 
