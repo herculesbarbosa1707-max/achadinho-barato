@@ -1,5 +1,7 @@
 import Link from "next/link";
 import OfferCard from "@/components/OfferCard";
+import OfertasDoDia from "@/components/OfertasDoDia";
+import { discountPercent, formatBRL } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 type SearchParams = {
@@ -45,12 +47,58 @@ export default async function Home({
   else if (ordem === "maior-preco") query = query.order("current_price", { ascending: false });
   else query = query.order("created_at", { ascending: false });
 
-  const { data: products, error } = await query;
+  const { data: fetched, error } = await query;
+  const products =
+    ordem === "maior-desconto"
+      ? [...(fetched ?? [])].sort(
+          (a, b) =>
+            (discountPercent(b.original_price, b.current_price) ?? 0) -
+            (discountPercent(a.original_price, a.current_price) ?? 0),
+        )
+      : fetched;
   const total = products?.length ?? 0;
+
+  // Menor preço real por produto (histórico) + economia total das ofertas exibidas.
+  const ids = (products ?? []).map((p) => p.id);
+  const { data: history } = ids.length
+    ? await supabase.from("price_history").select("product_id, price").in("product_id", ids)
+    : { data: [] as { product_id: string; price: number }[] };
+  const lowestById = new Map<string, { min: number; count: number }>();
+  for (const h of history ?? []) {
+    const cur = lowestById.get(h.product_id);
+    const price = Number(h.price);
+    if (!cur) lowestById.set(h.product_id, { min: price, count: 1 });
+    else lowestById.set(h.product_id, { min: Math.min(cur.min, price), count: cur.count + 1 });
+  }
+  const isLowest = (p: { id: string; current_price: number }) => {
+    const h = lowestById.get(p.id);
+    return Boolean(h && h.count >= 2 && Number(p.current_price) <= h.min);
+  };
+  const totalSavings = (products ?? []).reduce(
+    (sum, p) =>
+      p.original_price && p.original_price > p.current_price
+        ? sum + (p.original_price - p.current_price)
+        : sum,
+    0,
+  );
+  const topDiscounts = [...(products ?? [])]
+    .filter((p) => discountPercent(p.original_price, p.current_price))
+    .sort(
+      (a, b) =>
+        (discountPercent(b.original_price, b.current_price) ?? 0) -
+        (discountPercent(a.original_price, a.current_price) ?? 0),
+    )
+    .slice(0, 8);
+  const todayLabel = new Date().toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
   const activeCategory = (categories ?? []).find((c) => c.id === categoria);
 
   return (
     <div>
+      <OfertasDoDia />
       <section className="hero">
         <div className="container">
           <span className="kicker">🔥 Achados do dia</span>
@@ -76,8 +124,13 @@ export default async function Home({
           </form>
           <div className="hero-stats">
             <span className="stat">🏷️ <b>{total}</b>&nbsp;ofertas no ar</span>
-            <span className="stat">✅ Preço conferido</span>
-            <span className="stat">🚚 Link direto para a loja</span>
+            {totalSavings > 0 ? (
+              <span className="stat save-stat">
+                💰 <b>{formatBRL(totalSavings)}</b>&nbsp;de economia somando os achados
+              </span>
+            ) : null}
+            <span className="stat">✅ Preço conferido hoje, {todayLabel}</span>
+            <span className="stat">🔗 Link direto para a Shopee</span>
           </div>
         </div>
       </section>
@@ -97,6 +150,20 @@ export default async function Home({
             </Link>
           ))}
         </nav>
+
+        {!q && !categoria && topDiscounts.length >= 4 ? (
+          <section className="top-discounts" aria-label="Achados com maior desconto">
+            <div className="section-head">
+              <h2>⚡ Achados com maior desconto</h2>
+              <span className="count">os maiores % reais de hoje</span>
+            </div>
+            <div className="grid">
+              {topDiscounts.map((p) => (
+                <OfferCard key={`top-${p.id}`} product={p} isLowestPrice={isLowest(p)} />
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <div className="section-head">
           <h2>
@@ -119,6 +186,7 @@ export default async function Home({
           </label>
           <select id="ordem" name="ordem" defaultValue={ordem}>
             <option value="recentes">Mais recentes</option>
+            <option value="maior-desconto">Maior desconto %</option>
             <option value="menor-preco">Menor preço</option>
             <option value="maior-preco">Maior preço</option>
           </select>
@@ -160,7 +228,7 @@ export default async function Home({
 
         <div className="grid">
           {(products ?? []).map((p) => (
-            <OfferCard key={p.id} product={p} />
+            <OfferCard key={p.id} product={p} isLowestPrice={isLowest(p)} />
           ))}
         </div>
       </div>
