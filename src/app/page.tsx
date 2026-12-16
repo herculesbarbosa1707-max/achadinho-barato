@@ -1,3 +1,4 @@
+import Link from "next/link";
 import OfferCard from "@/components/OfferCard";
 import { createClient } from "@/lib/supabase/server";
 
@@ -5,6 +6,14 @@ type SearchParams = {
   q?: string;
   categoria?: string;
   ordem?: string;
+};
+
+const CATEGORY_ICONS: Record<string, string> = {
+  eletronicos: "📱",
+  "casa-e-cozinha": "🏠",
+  moda: "👗",
+  beleza: "💄",
+  games: "🎮",
 };
 
 export default async function Home({
@@ -37,56 +46,123 @@ export default async function Home({
   else query = query.order("created_at", { ascending: false });
 
   const { data: products, error } = await query;
+  const total = products?.length ?? 0;
+  const activeCategory = (categories ?? []).find((c) => c.id === categoria);
 
   return (
     <div>
-      <h1>Achadinho Barato: ofertas do dia</h1>
-      <p className="muted">
-        Achadinhos com desconto na Shopee, Mercado Livre, Amazon e Magalu.
-        Ao clicar em “Ver oferta” você é levado para a loja — e o clique é
-        registrado para sabermos quais ofertas funcionam melhor.
-      </p>
+      <section className="hero">
+        <div className="container">
+          <span className="kicker">🔥 Achados do dia</span>
+          <h1>
+            Os melhores achados, <span className="hl">pelo menor preço</span>
+          </h1>
+          <p className="lead">
+            Garimpamos ofertas com desconto real na Shopee e em outras lojas,
+            conferimos o preço e deixamos o link direto para você aproveitar
+            antes que acabe.
+          </p>
+          <form className="searchbar" method="get" role="search">
+            {categoria ? <input type="hidden" name="categoria" value={categoria} /> : null}
+            {ordem !== "recentes" ? <input type="hidden" name="ordem" value={ordem} /> : null}
+            <input
+              type="search"
+              name="q"
+              placeholder="Buscar achadinho... ex.: fone bluetooth"
+              defaultValue={q}
+              aria-label="Buscar oferta"
+            />
+            <button type="submit">Buscar</button>
+          </form>
+          <div className="hero-stats">
+            <span className="stat">🏷️ <b>{total}</b>&nbsp;ofertas no ar</span>
+            <span className="stat">✅ Preço conferido</span>
+            <span className="stat">🚚 Link direto para a loja</span>
+          </div>
+        </div>
+      </section>
 
-      <form className="filters" method="get">
-        <input
-          type="search"
-          name="q"
-          placeholder="Buscar oferta..."
-          defaultValue={q}
-        />
-        <select name="categoria" defaultValue={categoria}>
-          <option value="">Todas as categorias</option>
+      <div className="container">
+        <nav className="cat-pills" aria-label="Categorias">
+          <Link href="/" className={!categoria ? "active" : undefined}>
+            ✨ Todas
+          </Link>
           {(categories ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
+            <Link
+              key={c.id}
+              href={`/?categoria=${c.id}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+              className={categoria === c.id ? "active" : undefined}
+            >
+              {CATEGORY_ICONS[c.slug] ?? "🛍️"} {c.name}
+            </Link>
           ))}
-        </select>
-        <select name="ordem" defaultValue={ordem}>
-          <option value="recentes">Mais recentes</option>
-          <option value="menor-preco">Menor preço</option>
-          <option value="maior-preco">Maior preço</option>
-        </select>
-        <button className="btn" type="submit">
-          Filtrar
-        </button>
-      </form>
+        </nav>
 
-      {error ? (
-        <p className="error">
-          Não foi possível carregar as ofertas. Verifique as variáveis de
-          ambiente do Supabase (.env.local).
-        </p>
-      ) : null}
+        <div className="section-head">
+          <h2>
+            {q
+              ? `Resultados para “${q}”`
+              : activeCategory
+                ? `${CATEGORY_ICONS[activeCategory.slug] ?? "🛍️"} ${activeCategory.name}`
+                : "⚡ Ofertas em destaque"}
+          </h2>
+          <span className="count">
+            <b>{total}</b> {total === 1 ? "achadinho encontrado" : "achadinhos encontrados"}
+          </span>
+        </div>
 
-      {!products?.length && !error ? (
-        <p className="muted">Nenhuma oferta encontrada. Cadastre ofertas no painel do admin.</p>
-      ) : null}
+        <form className="filters" method="get">
+          {q ? <input type="hidden" name="q" value={q} /> : null}
+          {categoria ? <input type="hidden" name="categoria" value={categoria} /> : null}
+          <label className="muted" htmlFor="ordem" style={{ fontWeight: 700, fontSize: 14 }}>
+            Ordenar por
+          </label>
+          <select id="ordem" name="ordem" defaultValue={ordem}>
+            <option value="recentes">Mais recentes</option>
+            <option value="menor-preco">Menor preço</option>
+            <option value="maior-preco">Maior preço</option>
+          </select>
+          <button className="btn secondary" type="submit">
+            Aplicar
+          </button>
+          {q || categoria ? (
+            <Link className="btn secondary" href="/">
+              Limpar filtros
+            </Link>
+          ) : null}
+        </form>
 
-      <div className="grid">
-        {(products ?? []).map((p) => (
-          <OfferCard key={p.id} product={p} />
-        ))}
+        {error ? (
+          <p className="error">
+            Não foi possível carregar as ofertas agora. Tente novamente em
+            instantes.
+          </p>
+        ) : null}
+
+        {!total && !error ? (
+          <div className="empty">
+            <div className="big" aria-hidden="true">🔍</div>
+            <h3>Nenhum achadinho por aqui... ainda</h3>
+            <p>
+              {q || categoria
+                ? "Não encontramos ofertas com esse filtro. Tente outra busca ou veja todas as ofertas."
+                : "Novas ofertas são garimpadas todo dia. Volte daqui a pouco!"}
+            </p>
+            {q || categoria ? (
+              <p style={{ marginTop: 16 }}>
+                <Link className="btn" href="/">
+                  Ver todas as ofertas
+                </Link>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="grid">
+          {(products ?? []).map((p) => (
+            <OfferCard key={p.id} product={p} />
+          ))}
+        </div>
       </div>
     </div>
   );
