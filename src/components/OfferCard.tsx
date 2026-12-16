@@ -37,7 +37,7 @@ export default function OfferCard({
         </span>
         {product.image_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={product.image_url} alt={product.title} loading="lazy" />
+          <img src={product.image_url} alt={`${product.title} em promoção`} loading="lazy" />
         ) : (
           <span className="no-img" aria-hidden="true">🛍️</span>
         )}
