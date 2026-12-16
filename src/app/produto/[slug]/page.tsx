@@ -1,8 +1,72 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { discountPercent, formatBRL, NETWORK_LABELS } from "@/lib/format";
+import { absoluteUrl, OG_IMAGE, SITE_NAME, truncate } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
 import CopyCoupon from "@/components/CopyCoupon";
+import JsonLd from "@/components/JsonLd";
+import OfferCard from "@/components/OfferCard";
+
+async function getProduct(slug: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("products")
+    .select("*, categories(name, slug)")
+    .eq("slug", slug)
+    .eq("is_active", true)
+    .single();
+  return data;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getProduct(slug);
+  if (!product) return { title: "Oferta não encontrada", robots: { index: false } };
+
+  const discount = discountPercent(product.original_price, product.current_price);
+  const store = NETWORK_LABELS[product.affiliate_network] ?? "loja";
+  const price = formatBRL(product.current_price);
+  const title = truncate(
+    `${product.title} por ${price}${discount ? ` (${discount}% OFF)` : ""} na ${store}`,
+    110,
+  );
+  const description = truncate(
+    `${product.title} em promoção na ${store} por ${price}${
+      product.original_price ? `, de ${formatBRL(product.original_price)}` : ""
+    }${discount ? ` — ${discount}% de desconto` : ""}${
+      product.coupon_code ? ", com cupom disponível" : ""
+    }. Achado com preço conferido no ${SITE_NAME}, link direto para a oferta.`,
+    300,
+  );
+  const url = absoluteUrl(`/produto/${product.slug}`);
+  const image = product.image_url ?? OG_IMAGE;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/produto/${product.slug}` },
+    openGraph: {
+      type: "website",
+      locale: "pt_BR",
+      url,
+      siteName: SITE_NAME,
+      title,
+      description,
+      images: [{ url: image, alt: product.title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [image],
+    },
+  };
+}
 
 export default async function ProductPage({
   params,
@@ -11,15 +75,20 @@ export default async function ProductPage({
 }) {
   const { slug } = await params;
   const supabase = await createClient();
-
-  const { data: product } = await supabase
-    .from("products")
-    .select("*, categories(name, slug)")
-    .eq("slug", slug)
-    .eq("is_active", true)
-    .single();
+  const product = await getProduct(slug);
 
   if (!product) notFound();
+
+  const { data: related } = product.category_id
+    ? await supabase
+        .from("products")
+        .select("*, categories(name, slug)")
+        .eq("is_active", true)
+        .eq("category_id", product.category_id)
+        .neq("id", product.id)
+        .order("created_at", { ascending: false })
+        .limit(4)
+    : { data: [] };
 
   const { data: history } = await supabase
     .from("price_history")
@@ -47,11 +116,73 @@ export default async function ProductPage({
     history?.[0]?.recorded_at ?? product.updated_at,
   ).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
+  const productJsonLd: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    url: absoluteUrl(`/produto/${product.slug}`),
+    ...(product.description ? { description: product.description } : {}),
+    ...(product.image_url ? { image: [product.image_url] } : {}),
+    ...(product.categories ? { category: product.categories.name } : {}),
+    offers: {
+      "@type": "Offer",
+      url: absoluteUrl(`/produto/${product.slug}`),
+      priceCurrency: "BRL",
+      price: Number(product.current_price).toFixed(2),
+      availability: "https://schema.org/InStock",
+      seller: {
+        "@type": "Organization",
+        name: NETWORK_LABELS[product.affiliate_network] ?? "Loja",
+      },
+    },
+    ...(rating
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: rating.toFixed(1),
+            ...(sales ? { ratingCount: sales } : {}),
+          },
+        }
+      : {}),
+  };
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Ofertas", item: absoluteUrl("/") },
+      ...(product.categories && product.category_id
+        ? [
+            {
+              "@type": "ListItem",
+              position: 2,
+              name: product.categories.name,
+              item: absoluteUrl(`/?categoria=${product.category_id}`),
+            },
+          ]
+        : []),
+      {
+        "@type": "ListItem",
+        position: product.categories ? 3 : 2,
+        name: truncate(product.title, 80),
+        item: absoluteUrl(`/produto/${product.slug}`),
+      },
+    ],
+  };
+
   return (
     <div className="container">
+      <JsonLd data={productJsonLd} />
+      <JsonLd data={breadcrumbJsonLd} />
       <p className="breadcrumb">
         <Link href="/">← Voltar para as ofertas</Link>
-        {product.categories ? <> · {product.categories.name}</> : null}
+        {product.categories && product.category_id ? (
+          <>
+            {" · "}
+            <Link href={`/?categoria=${product.category_id}`}>
+              {product.categories.name}
+            </Link>
+          </>
+        ) : null}
       </p>
 
       <div className="detail">
@@ -63,7 +194,7 @@ export default async function ProductPage({
           </span>
           {product.image_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={product.image_url} alt={product.title} />
+            <img src={product.image_url} alt={`${product.title} em promoção`} />
           ) : (
             <span className="no-img" aria-hidden="true">🛍️</span>
           )}
@@ -180,6 +311,17 @@ export default async function ProductPage({
           </div>
         </>
       )}
+
+      {related && related.length ? (
+        <section aria-label="Achados relacionados">
+          <h2 style={{ marginTop: 36 }}>🛍️ Mais achados parecidos</h2>
+          <div className="grid">
+            {related.map((p) => (
+              <OfferCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
