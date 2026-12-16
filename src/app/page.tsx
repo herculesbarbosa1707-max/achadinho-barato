@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import JsonLd from "@/components/JsonLd";
 import OfferCard from "@/components/OfferCard";
 import OfertasDoDia from "@/components/OfertasDoDia";
 import { discountPercent, formatBRL } from "@/lib/format";
+import { absoluteUrl, SITE_NAME } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
 
 type SearchParams = {
@@ -17,6 +20,51 @@ const CATEGORY_ICONS: Record<string, string> = {
   beleza: "💄",
   games: "🎮",
 };
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}): Promise<Metadata> {
+  const params = await searchParams;
+  const q = params.q?.trim();
+  const categoria = params.categoria;
+
+  if (q) {
+    // Busca interna: fora do índice para não gerar páginas duplicadas.
+    return {
+      title: `Achados de “${q}” em promoção`,
+      description: `Ofertas e achados de ${q} com desconto na Shopee e em outras lojas, preço conferido no ${SITE_NAME}.`,
+      robots: { index: false, follow: true },
+      alternates: { canonical: "/" },
+    };
+  }
+
+  if (categoria) {
+    try {
+      const supabase = await createClient();
+      const { data: cat } = await supabase
+        .from("categories")
+        .select("name")
+        .eq("id", categoria)
+        .single();
+      if (cat) {
+        const title = `${cat.name} em promoção: achados e ofertas`;
+        const description = `Achados de ${cat.name} com desconto real na Shopee e em outras lojas: promoção, cupom quando tem e preço conferido todo dia no ${SITE_NAME}.`;
+        return {
+          title,
+          description,
+          alternates: { canonical: `/?categoria=${categoria}` },
+          openGraph: { title, description, url: absoluteUrl(`/?categoria=${categoria}`) },
+        };
+      }
+    } catch {
+      // cai no metadata global
+    }
+  }
+
+  return { alternates: { canonical: "/" } };
+}
 
 export default async function Home({
   searchParams,
@@ -96,8 +144,24 @@ export default async function Home({
   });
   const activeCategory = (categories ?? []).find((c) => c.id === categoria);
 
+  const itemListJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: activeCategory
+      ? `Achados de ${activeCategory.name} em promoção`
+      : "Achados e ofertas do dia",
+    numberOfItems: total,
+    itemListElement: (products ?? []).slice(0, 30).map((p, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      url: absoluteUrl(`/produto/${p.slug}`),
+      name: p.title,
+    })),
+  };
+
   return (
     <div>
+      <JsonLd data={itemListJsonLd} />
       <OfertasDoDia />
       <section className="hero">
         <div className="container">
