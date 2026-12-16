@@ -202,3 +202,14 @@ drop trigger if exists trg_post_drafts_updated_at on public.post_drafts;
 create trigger trg_post_drafts_updated_at
   before update on public.post_drafts
   for each row execute function public.set_updated_at();
+
+
+-- ===== Migração Cupom (também em migration-cupom.sql) =====
+-- Cupom manual (a API de afiliados da Shopee não expõe voucher);
+-- nunca inventar: sem código real, fica NULL.
+alter table public.products add column if not exists coupon_code text;
+alter table public.products add column if not exists coupon_note text;
+
+alter table public.post_drafts drop constraint if exists post_drafts_channel_check;
+alter table public.post_drafts add constraint post_drafts_channel_check
+  check (channel in ('threads', 'instagram', 'facebook'));
