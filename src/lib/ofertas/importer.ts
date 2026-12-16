@@ -1,0 +1,247 @@
+import {
+  generateShortLink,
+  searchProductOffers,
+  shopeeMode,
+  type ShopeeOffer,
+} from "../affiliates/shopee";
+import { slugify } from "../format";
+import { createServiceClient } from "../supabase/server";
+import { detectPriceDrop, type PriceDrop } from "./price-radar";
+import { generatePosts } from "./post-generator";
+
+/**
+ * Importador Shopee -> Supabase.
+ * - Busca ofertas por palavra-chave/categoria na API (ou demo sem chave).
+ * - Upsert em products por (affiliate_network, external_id).
+ * - Registra price_history quando o preço muda (ou na 1ª vez).
+ * - Link de afiliado: offerLink da API; se SHOPEE_TAGGED_LINKS=1,
+ *   gera short link com subIds [site, categoria] via generateShortLink.
+ * - Em modo demo grava is_active=false (nunca publica produto fictício).
+ * - Opcionalmente gera rascunhos de post (status pendente) p/ achados
+ *   com queda real >=10% ou desconto de vitrine >=30%.
+ */
+
+export interface ImportOptions {
+  keyword?: string;
+  productCatId?: number;
+  categorySlug?: string;
+  limit?: number;
+  pages?: number;
+  generateDrafts?: boolean;
+  siteUrl?: string;
+}
+
+export interface ImportedItem {
+  externalId: string;
+  title: string;
+  price: number;
+  action: "created" | "updated" | "unchanged";
+  drop: PriceDrop;
+  draftsCreated: number;
+}
+
+export interface ImportResult {
+  mode: "real" | "demo";
+  keyword: string;
+  found: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  draftsCreated: number;
+  items: ImportedItem[];
+  warnings: string[];
+}
+
+async function affiliateLinkFor(offer: ShopeeOffer, categorySlug?: string): Promise<string> {
+  const base = offer.offerLink ?? offer.productLink ?? "https://shopee.com.br/";
+  if (process.env.SHOPEE_TAGGED_LINKS === "1" && offer.productLink && !offer.isDemo) {
+    try {
+      const { shortLink } = await generateShortLink(offer.productLink, [
+        "site",
+        categorySlug ?? "achados",
+      ]);
+      return shortLink;
+    } catch {
+      return base; // offerLink já é atribuído; tenta de novo na próxima importação
+    }
+  }
+  return base;
+}
+
+export async function importShopeeOffers(opts: ImportOptions = {}): Promise<ImportResult> {
+  const supabase = createServiceClient();
+  const keyword = opts.keyword ?? "";
+  const limit = Math.min(opts.limit ?? 20, 50);
+  const pages = Math.min(opts.pages ?? 1, 5);
+  const warnings: string[] = [];
+  const mode = shopeeMode();
+  if (mode === "demo") {
+    warnings.push("Modo demo (sem chave Shopee): produtos fictícios gravados como INATIVOS.");
+  }
+
+  // Categoria local (opcional)
+  let categoryId: string | null = null;
+  if (opts.categorySlug) {
+    const { data } = await supabase
+      .from("categories").select("id").eq("slug", opts.categorySlug).maybeSingle();
+    categoryId = data?.id ?? null;
+    if (!categoryId) warnings.push(`Categoria local '${opts.categorySlug}' não encontrada; importando sem categoria.`);
+  }
+
+  const offers: ShopeeOffer[] = [];
+  for (let page = 1; page <= pages; page++) {
+    const result = await searchProductOffers({
+      keyword: keyword || undefined,
+      productCatId: opts.productCatId,
+      page, limit, sortType: 2,
+    });
+    offers.push(...result.offers);
+    if (!result.hasNextPage) break;
+  }
+
+  const items: ImportedItem[] = [];
+  let created = 0, updated = 0, unchanged = 0, draftsCreated = 0;
+
+  for (const offer of offers) {
+    const affiliateUrl = await affiliateLinkFor(offer, opts.categorySlug);
+    const slug = `${slugify(offer.productName).slice(0, 70)}-${offer.itemId}`;
+    const payload = {
+      title: offer.productName,
+      slug,
+      description: offer.shopName ? `Loja: ${offer.shopName} (Shopee)` : "Oferta Shopee",
+      image_url: offer.imageUrl,
+      original_price: offer.originalPrice,
+      current_price: offer.price,
+      affiliate_url: affiliateUrl,
+      affiliate_network: "shopee" as const,
+      category_id: categoryId,
+      is_active: !offer.isDemo,
+      external_id: offer.externalId,
+      commission_rate: offer.commissionRate,
+      rating: offer.ratingStar,
+      sales: offer.sales,
+      source_keyword: keyword || null,
+    };
+
+    const { data: existing } = await supabase
+      .from("products")
+      .select("id, current_price")
+      .eq("affiliate_network", "shopee")
+      .eq("external_id", offer.externalId)
+      .maybeSingle();
+
+    let productId: string;
+    let action: ImportedItem["action"];
+    if (existing) {
+      productId = existing.id;
+      const priceChanged = Number(existing.current_price) !== offer.price;
+      const { error } = await supabase.from("products").update(payload).eq("id", productId);
+      if (error) { warnings.push(`${offer.externalId}: ${error.message}`); continue; }
+      action = priceChanged ? "updated" : "unchanged";
+      if (priceChanged) {
+        await supabase.from("price_history").insert({ product_id: productId, price: offer.price });
+      }
+    } else {
+      const { data, error } = await supabase
+        .from("products").insert(payload).select("id").single();
+      if (error || !data) {
+        warnings.push(`${offer.externalId}: ${error?.message ?? "insert falhou"}`);
+        continue;
+      }
+      productId = data.id;
+      action = "created";
+      await supabase.from("price_history").insert({ product_id: productId, price: offer.price });
+    }
+
+    // Radar de preço vs. histórico (exclui o registro recém-criado de hoje
+    // comparando com os preços anteriores ao atual quando houver).
+    const { data: history } = await supabase
+      .from("price_history")
+      .select("price, recorded_at")
+      .eq("product_id", productId)
+      .order("recorded_at", { ascending: false })
+      .limit(60);
+    const past = (history ?? []).filter((h) => Number(h.price) !== offer.price);
+    const drop = detectPriceDrop(offer.price, past.map((h) => ({
+      price: Number(h.price), recorded_at: h.recorded_at,
+    })));
+
+    // Rascunhos de achado: queda real >=10% OU desconto vitrine >=30%.
+    let itemDrafts = 0;
+    const showcase = offer.originalPrice && offer.originalPrice > offer.price
+      ? Math.round((1 - offer.price / offer.originalPrice) * 100) : 0;
+    if (opts.generateDrafts && (drop.isDrop || showcase >= 30)) {
+      const posts = generatePosts(
+        {
+          id: productId, title: offer.productName, image_url: offer.imageUrl,
+          original_price: offer.originalPrice, current_price: offer.price,
+          affiliate_url: affiliateUrl, rating: offer.ratingStar, sales: offer.sales,
+        },
+        { siteUrl: opts.siteUrl ?? process.env.NEXT_PUBLIC_SITE_URL, drop },
+      );
+      for (const post of posts) {
+        const { error } = await supabase.from("post_drafts").insert({
+          product_id: productId,
+          channel: post.channel,
+          text: post.text,
+          image_url: post.imageUrl,
+          link: post.link,
+          status: "pendente",
+          price_drop_percent: drop.isDrop ? drop.dropPercent : null,
+        });
+        if (!error) itemDrafts++;
+      }
+    }
+
+    if (action === "created") created++;
+    else if (action === "updated") updated++;
+    else unchanged++;
+    draftsCreated += itemDrafts;
+    items.push({
+      externalId: offer.externalId, title: offer.productName,
+      price: offer.price, action, drop, draftsCreated: itemDrafts,
+    });
+  }
+
+  return {
+    mode, keyword, found: offers.length,
+    created, updated, unchanged, draftsCreated, items, warnings,
+  };
+}
+
+/** Gera rascunhos a partir de produtos já no banco (sem chamar a API). */
+export async function generateDraftsFromProducts(limit = 10): Promise<{
+  products: number; draftsCreated: number;
+}> {
+  const supabase = createServiceClient();
+  const { data: products } = await supabase
+    .from("products")
+    .select("id, title, image_url, original_price, current_price, affiliate_url, rating, sales")
+    .eq("is_active", true)
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+  let draftsCreated = 0;
+  for (const p of products ?? []) {
+    const { data: history } = await supabase
+      .from("price_history").select("price, recorded_at")
+      .eq("product_id", p.id).order("recorded_at", { ascending: false }).limit(60);
+    const past = (history ?? []).filter((h) => Number(h.price) !== Number(p.current_price));
+    const drop = detectPriceDrop(Number(p.current_price), past.map((h) => ({
+      price: Number(h.price), recorded_at: h.recorded_at,
+    })));
+    const posts = generatePosts(
+      { ...p, current_price: Number(p.current_price),
+        original_price: p.original_price ? Number(p.original_price) : null },
+      { siteUrl: process.env.NEXT_PUBLIC_SITE_URL, drop },
+    );
+    for (const post of posts) {
+      const { error } = await supabase.from("post_drafts").insert({
+        product_id: p.id, channel: post.channel, text: post.text,
+        image_url: post.imageUrl, link: post.link, status: "pendente",
+        price_drop_percent: drop.isDrop ? drop.dropPercent : null,
+      });
+      if (!error) draftsCreated++;
+    }
+  }
+  return { products: products?.length ?? 0, draftsCreated };
+}
