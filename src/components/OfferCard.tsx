@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { discountPercent, formatBRL, NETWORK_LABELS } from "@/lib/format";
 import type { Product } from "@/lib/supabase/database";
+import CopyCoupon from "./CopyCoupon";
 
 function formatSales(sales: number): string {
   if (sales >= 1000) {
@@ -10,7 +11,14 @@ function formatSales(sales: number): string {
   return `${sales} vendidos`;
 }
 
-export default function OfferCard({ product }: { product: Product }) {
+export default function OfferCard({
+  product,
+  isLowestPrice = false,
+}: {
+  product: Product;
+  /** true quando o preço atual é o menor já registrado no histórico real. */
+  isLowestPrice?: boolean;
+}) {
   const discount = discountPercent(product.original_price, product.current_price);
   const savings =
     product.original_price && product.original_price > product.current_price
@@ -22,7 +30,8 @@ export default function OfferCard({ product }: { product: Product }) {
   return (
     <article className="card">
       <Link href={`/produto/${product.slug}`} className="thumb" aria-label={product.title}>
-        {discount ? <span className="off-badge">-{discount}% OFF</span> : null}
+        {discount ? <span className="off-badge pulse">-{discount}% OFF</span> : null}
+        {isLowestPrice ? <span className="lowest-badge">🏆 MENOR PREÇO</span> : null}
         <span className="store-badge">
           {NETWORK_LABELS[product.affiliate_network] ?? "Loja"}
         </span>
@@ -46,18 +55,28 @@ export default function OfferCard({ product }: { product: Product }) {
             {sales ? <span>{formatSales(sales)}</span> : null}
           </div>
         ) : null}
+        {product.original_price && savings ? (
+          <div className="old-row">
+            De <span className="old big">{formatBRL(product.original_price)}</span> por
+          </div>
+        ) : null}
         <div className="price-row">
           <span className="price">{formatBRL(product.current_price)}</span>
-          {product.original_price ? (
-            <span className="old">{formatBRL(product.original_price)}</span>
-          ) : null}
         </div>
         {savings ? (
-          <span className="save-line">Você economiza {formatBRL(savings)}</span>
+          <span className="save-line strong">
+            💰 Você economiza {formatBRL(savings)}
+            {discount ? ` (${discount}%)` : ""}
+          </span>
+        ) : null}
+        {product.coupon_code ? (
+          <div style={{ marginTop: 8 }}>
+            <CopyCoupon code={product.coupon_code} note={product.coupon_note} compact />
+          </div>
         ) : null}
         <div className="spacer" />
         <a className="btn" href={`/api/clicks?product=${product.id}`}>
-          Ver oferta →
+          🛒 Pegar essa oferta
         </a>
       </div>
     </article>
