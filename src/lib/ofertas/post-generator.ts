@@ -2,7 +2,9 @@ import { formatBRL } from "../format.ts";
 import { showcaseDiscount, type PriceDrop } from "./price-radar.ts";
 
 /**
- * Gerador de posts de achados (Threads + Instagram).
+ * Gerador de posts de achados (Threads + Instagram + Facebook).
+ * Regra do Hercules: sempre que tiver cupom real, ele vai no post
+ * (linha 🎟️ CUPOM antes do link). Sem cupom, nada é inventado.
  * Gera RASCUNHO para aprovação — nada é postado automaticamente.
  * O link usado é o link rastreado do site (/api/clicks?product=<id>)
  * quando houver siteUrl+productId; senão, o link de afiliado direto.
@@ -17,10 +19,12 @@ export interface PostProduct {
   affiliate_url: string;
   rating?: number | null;
   sales?: number | null;
+  coupon_code?: string | null;
+  coupon_note?: string | null;
 }
 
 export interface GeneratedPost {
-  channel: "threads" | "instagram";
+  channel: "threads" | "instagram" | "facebook";
   text: string;
   imageUrl: string | null;
   link: string;
@@ -41,6 +45,14 @@ function priceLine(p: PostProduct, drop?: PriceDrop | null): string {
     parts.push(`Por ${formatBRL(p.current_price)}`);
   }
   return parts.join("\n");
+}
+
+/** Linha do cupom — só quando existe código real; nunca inventar. */
+export function couponLine(p: PostProduct): string {
+  const code = p.coupon_code?.trim();
+  if (!code) return "";
+  const note = p.coupon_note?.trim();
+  return `🎟️ CUPOM: ${code}${note ? ` (${note})` : ""}`;
 }
 
 function proofLine(p: PostProduct): string {
@@ -70,6 +82,8 @@ export function generateThreadsPost(
   ];
   const proof = proofLine(p);
   if (proof) lines.push(proof);
+  const coupon = couponLine(p);
+  if (coupon) lines.push(``, coupon);
   lines.push(``, `👉 ${link}`, ``, `Preço pode mudar a qualquer momento.`);
   // Threads: limite prático de 500 caracteres.
   let text = lines.join("\n");
@@ -90,6 +104,8 @@ export function generateInstagramPost(
   ];
   const proof = proofLine(p);
   if (proof) lines.push(proof);
+  const coupon = couponLine(p);
+  if (coupon) lines.push(``, coupon);
   lines.push(
     ``,
     `🔗 Link na bio / nos stories`,
@@ -102,9 +118,39 @@ export function generateInstagramPost(
   return { channel: "instagram", text: lines.join("\n"), imageUrl: p.image_url ?? null, link };
 }
 
+export function generateFacebookPost(
+  p: PostProduct,
+  opts: { siteUrl?: string; drop?: PriceDrop | null } = {},
+): GeneratedPost {
+  const link = trackedLink(p, opts.siteUrl);
+  const lines = [
+    `🔥 Achadinho Barato na Shopee 🔥`,
+    ``,
+    cleanTitle(p.title),
+    priceLine(p, opts.drop),
+  ];
+  const proof = proofLine(p);
+  if (proof) lines.push(proof);
+  const coupon = couponLine(p);
+  if (coupon) lines.push(``, coupon);
+  lines.push(
+    ``,
+    `👉 ${link}`,
+    ``,
+    `⚠️ Preço e estoque podem mudar sem aviso. Corre que acaba!`,
+    ``,
+    `#achadinhobarato #achados #shopee #ofertas #promocao`,
+  );
+  return { channel: "facebook", text: lines.join("\n"), imageUrl: p.image_url ?? null, link };
+}
+
 export function generatePosts(
   p: PostProduct,
   opts: { siteUrl?: string; drop?: PriceDrop | null } = {},
 ): GeneratedPost[] {
-  return [generateThreadsPost(p, opts), generateInstagramPost(p, opts)];
+  return [
+    generateThreadsPost(p, opts),
+    generateInstagramPost(p, opts),
+    generateFacebookPost(p, opts),
+  ];
 }

@@ -17,6 +17,8 @@ import { generatePosts } from "./post-generator";
  * - Link de afiliado: offerLink da API; se SHOPEE_TAGGED_LINKS=1,
  *   gera short link com subIds [site, categoria] via generateShortLink.
  * - Em modo demo grava is_active=false (nunca publica produto fictício).
+ * - Cupom: a API não expõe voucher (couponCode vem null); o cupom é
+ *   manual no admin e a importação NUNCA apaga cupom já cadastrado.
  * - Opcionalmente gera rascunhos de post (status pendente) p/ achados
  *   com queda real >=10% ou desconto de vitrine >=30%.
  */
@@ -121,11 +123,16 @@ export async function importShopeeOffers(opts: ImportOptions = {}): Promise<Impo
       rating: offer.ratingStar,
       sales: offer.sales,
       source_keyword: keyword || null,
+      // Só grava cupom se a API trouxer um real; senão omite do payload
+      // para não apagar o cupom manual cadastrado no admin.
+      ...(offer.couponCode
+        ? { coupon_code: offer.couponCode, coupon_note: offer.couponNote }
+        : {}),
     };
 
     const { data: existing } = await supabase
       .from("products")
-      .select("id, current_price")
+      .select("id, current_price, coupon_code, coupon_note")
       .eq("affiliate_network", "shopee")
       .eq("external_id", offer.externalId)
       .maybeSingle();
@@ -170,12 +177,16 @@ export async function importShopeeOffers(opts: ImportOptions = {}): Promise<Impo
     let itemDrafts = 0;
     const showcase = offer.originalPrice && offer.originalPrice > offer.price
       ? Math.round((1 - offer.price / offer.originalPrice) * 100) : 0;
-    if (opts.generateDrafts && (drop.isDrop || showcase >= 30)) {
+    // Cupom do post: o da API se vier, senão o manual já salvo no banco.
+    const couponCode = offer.couponCode ?? existing?.coupon_code ?? null;
+    const couponNote = offer.couponNote ?? existing?.coupon_note ?? null;
+    if (opts.generateDrafts && (drop.isDrop || showcase >= 30 || couponCode)) {
       const posts = generatePosts(
         {
           id: productId, title: offer.productName, image_url: offer.imageUrl,
           original_price: offer.originalPrice, current_price: offer.price,
           affiliate_url: affiliateUrl, rating: offer.ratingStar, sales: offer.sales,
+          coupon_code: couponCode, coupon_note: couponNote,
         },
         { siteUrl: opts.siteUrl ?? process.env.NEXT_PUBLIC_SITE_URL, drop },
       );
@@ -216,7 +227,7 @@ export async function generateDraftsFromProducts(limit = 10): Promise<{
   const supabase = createServiceClient();
   const { data: products } = await supabase
     .from("products")
-    .select("id, title, image_url, original_price, current_price, affiliate_url, rating, sales")
+    .select("id, title, image_url, original_price, current_price, affiliate_url, rating, sales, coupon_code, coupon_note")
     .eq("is_active", true)
     .order("updated_at", { ascending: false })
     .limit(limit);
