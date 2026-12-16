@@ -59,4 +59,20 @@ assert.ok(threads.text.length <= 500, "threads <= 500 chars");
 assert.ok(instagram.text.includes("#achados"), "instagram tem hashtags");
 assert.ok(instagram.text.includes("Caiu de"), "instagram mostra queda real");
 
-console.log("✅ test-mock: assinatura, demo, radar e posts OK");
+// 5) Cupom: entra nos 3 posts quando existe; sem cupom, nada inventado
+const withCoupon = { ...product, coupon_code: "ACHADINHO10", coupon_note: "R$ 10 OFF acima de R$ 50" };
+const couponPosts = posts.generatePosts(withCoupon, { siteUrl: "https://ofertas.exemplo.com", drop });
+assert.equal(couponPosts.length, 3, "threads+instagram+facebook");
+for (const post of couponPosts) {
+  assert.ok(post.text.includes("🎟️ CUPOM: ACHADINHO10"), `${post.channel} tem cupom`);
+  assert.ok(post.text.includes("R$ 10 OFF acima de R$ 50"), `${post.channel} tem nota do cupom`);
+  assert.ok(post.text.indexOf("🎟️ CUPOM") < post.text.indexOf("/api/clicks"), `${post.channel} cupom antes do link`);
+}
+assert.ok(couponPosts[0].text.length <= 500, "threads com cupom <= 500 chars");
+assert.equal(couponPosts[2].channel, "facebook");
+for (const post of posts.generatePosts(product, { siteUrl: "https://ofertas.exemplo.com" })) {
+  assert.ok(!post.text.includes("CUPOM"), `${post.channel} sem cupom não inventa`);
+}
+assert.ok(page.offers.every((o) => o.couponCode === null), "demo sem cupom inventado");
+
+console.log("✅ test-mock: assinatura, demo, radar, posts e cupom OK");
