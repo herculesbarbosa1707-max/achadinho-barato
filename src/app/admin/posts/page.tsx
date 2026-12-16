@@ -36,7 +36,7 @@ export default async function PostsPage() {
           {drafts.map((d) => (
             <article key={d.id} className="card" style={{ padding: 16 }}>
               <header style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                <strong>{d.channel === "threads" ? "Threads" : "Instagram"}</strong>
+                <strong>{d.channel === "threads" ? "Threads" : d.channel === "facebook" ? "Facebook" : "Instagram"}</strong>
                 <span>{STATUS_LABEL[d.status] ?? d.status}</span>
                 {d.price_drop_percent ? <span>📉 queda real de {d.price_drop_percent}%</span> : null}
                 <span className="muted">{new Date(d.created_at).toLocaleString("pt-BR")}</span>
