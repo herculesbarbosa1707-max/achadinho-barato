@@ -9,6 +9,13 @@ import type { AffiliateAdapter, NormalizedOffer, RawOffer } from "./types";
  *       Payload = corpo JSON EXATO enviado.
  * Credenciais só por variável de ambiente do servidor:
  *   SHOPEE_AFFILIATE_APP_ID / SHOPEE_AFFILIATE_SECRET
+ * CUPOM: a API de afiliados NÃO expõe cupom/voucher — productOfferV2,
+ * shopOfferV2 e shopeeOfferV2 não têm campo de código de cupom
+ * (conferido na documentação pública em 2026-12-16). Por isso a query
+ * não pede campo de cupom (pedir campo inexistente quebra a chamada) e
+ * couponCode nasce null; o cupom real é cadastrado à mão no admin
+ * quando a Shopee solta. Se um dia a API expuser voucher, o mapeamento
+ * defensivo em normalizeNode já captura voucherCode/couponCode.
  * Nunca em código/chat/print. Sem credencial = MODO DEMO (mock):
  * produtos fictícios marcados [DEMO]; o importador grava is_active=false.
  */
@@ -109,6 +116,9 @@ export interface ShopeeOffer {
   commissionRate: number | null;
   sales: number | null;
   ratingStar: number | null;
+  /** Cupom real, se a API um dia expuser; hoje sempre null (ver topo). */
+  couponCode: string | null;
+  couponNote: string | null;
   isDemo: boolean;
 }
 
@@ -127,6 +137,9 @@ type RawNode = {
   shopName?: string | null; productLink?: string | null; offerLink?: string | null;
   commissionRate?: string | number | null; sales?: number | null;
   ratingStar?: string | number | null;
+  // Campos defensivos: hoje a API não os retorna (ver nota CUPOM no topo).
+  voucherCode?: string | null; couponCode?: string | null;
+  voucherNote?: string | null; couponNote?: string | null;
 };
 
 function toNum(v: string | number | null | undefined): number | null {
@@ -152,11 +165,14 @@ function normalizeNode(node: RawNode): ShopeeOffer {
     price, priceMax, originalPrice, discountRate,
     shopName: node.shopName ?? null, productLink: node.productLink ?? null,
     offerLink: node.offerLink ?? null, commissionRate: toNum(node.commissionRate),
-    sales: node.sales ?? null, ratingStar: toNum(node.ratingStar), isDemo: false,
+    sales: node.sales ?? null, ratingStar: toNum(node.ratingStar),
+    couponCode: node.voucherCode?.trim() || node.couponCode?.trim() || null,
+    couponNote: node.voucherNote?.trim() || node.couponNote?.trim() || null,
+    isDemo: false,
   };
 }
 
-const DEMO_OFFERS: Array<Omit<ShopeeOffer, "externalId" | "isDemo">> = [
+const DEMO_OFFERS: Array<Omit<ShopeeOffer, "externalId" | "isDemo" | "couponCode" | "couponNote">> = [
   { itemId: 900001, shopId: 800001, productName: "[DEMO] Fone Bluetooth sem fio com estojo de carga",
     imageUrl: null, price: 49.9, priceMax: 49.9, originalPrice: 99.9, discountRate: 50,
     shopName: "Loja Demo", productLink: "https://shopee.com.br/", offerLink: "https://shopee.com.br/",
@@ -176,7 +192,8 @@ function demoPage(keyword: string, page: number, limit: number): ShopeeOfferPage
   const filtered = DEMO_OFFERS.filter((o) => !kw || o.productName.toLowerCase().includes(kw));
   const list = (filtered.length ? filtered : DEMO_OFFERS).slice(0, limit);
   return {
-    offers: list.map((o) => ({ ...o, externalId: `${o.shopId}:${o.itemId}`, isDemo: true })),
+    offers: list.map((o) => ({ ...o, externalId: `${o.shopId}:${o.itemId}`,
+      couponCode: null, couponNote: null, isDemo: true })),
     page, limit, hasNextPage: false, mode: "demo",
   };
 }
