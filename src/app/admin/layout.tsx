@@ -18,7 +18,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   if (profile?.role !== "admin") {
     return (
-      <div>
+      <div className="container" style={{ paddingTop: 32 }}>
         <h1>Acesso negado</h1>
         <p className="muted">
           Este usuário ({user.email}) não é administrador. Peça para um admin
@@ -33,8 +33,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div>
-      <nav className="filters">
+    <div className="container">
+      <nav className="admin-nav">
         <Link className="btn secondary" href="/admin">Dashboard</Link>
         <Link className="btn secondary" href="/admin/ofertas">Ofertas</Link>
         <Link className="btn secondary" href="/admin/categorias">Categorias</Link>
