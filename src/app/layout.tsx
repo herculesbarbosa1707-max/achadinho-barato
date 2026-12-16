@@ -3,7 +3,7 @@ import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Achadinho Barato — achados e ofertas com desconto todo dia",
+  title: "Achadinho Barato | Achados e Ofertas da Shopee Todo Dia",
   description:
     "Achadinho Barato: os melhores achados da Shopee e de outras lojas, com desconto real, preço conferido e link direto para a oferta.",
 };
