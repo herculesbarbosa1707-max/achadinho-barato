@@ -70,6 +70,22 @@ export default function OfferForm({
           ))}
         </select>
       </label>
+      <label>
+        🎟️ Código do cupom (se tiver — entra no site e nos posts)
+        <input
+          name="coupon_code"
+          defaultValue={product?.coupon_code ?? ""}
+          placeholder="ex.: ACHADINHO10 (deixe vazio se não tiver cupom real)"
+        />
+      </label>
+      <label>
+        Nota do cupom (opcional)
+        <input
+          name="coupon_note"
+          defaultValue={product?.coupon_note ?? ""}
+          placeholder="ex.: R$ 10 OFF acima de R$ 50, até domingo"
+        />
+      </label>
       <label style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 8 }}>
         <input
           type="checkbox"
