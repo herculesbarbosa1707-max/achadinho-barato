@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { discountPercent, formatBRL, NETWORK_LABELS } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import CopyCoupon from "@/components/CopyCoupon";
 
 export default async function ProductPage({
   params,
@@ -38,6 +39,13 @@ export default async function ProductPage({
     history && history.length
       ? Math.min(...history.map((h) => Number(h.price)))
       : null;
+  const isLowestPrice = Boolean(
+    history && history.length >= 2 && lowest !== null &&
+      Number(product.current_price) <= lowest,
+  );
+  const checkedLabel = new Date(
+    history?.[0]?.recorded_at ?? product.updated_at,
+  ).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
   return (
     <div className="container">
@@ -48,7 +56,8 @@ export default async function ProductPage({
 
       <div className="detail">
         <div className="photo">
-          {discount ? <span className="off-badge">-{discount}% OFF</span> : null}
+          {discount ? <span className="off-badge pulse">-{discount}% OFF</span> : null}
+          {isLowestPrice ? <span className="lowest-badge">🏆 MENOR PREÇO</span> : null}
           <span className="store-badge">
             {NETWORK_LABELS[product.affiliate_network] ?? "Loja"}
           </span>
@@ -82,35 +91,47 @@ export default async function ProductPage({
 
           {product.description ? <p className="desc">{product.description}</p> : null}
 
-          <div style={{ marginTop: 14 }}>
-            {product.original_price ? (
-              <div className="old" style={{ fontSize: 16 }}>
-                De {formatBRL(product.original_price)}
+          <div className="savings-block">
+            {product.original_price && savings ? (
+              <div className="old-row">
+                De <span className="old big">{formatBRL(product.original_price)}</span> por apenas
               </div>
             ) : null}
             <div className="price">{formatBRL(product.current_price)}</div>
             {savings ? (
-              <div className="save-line" style={{ fontSize: 14.5 }}>
-                Você economiza {formatBRL(savings)}
-                {discount ? ` (${discount}% de desconto)` : ""}
+              <div className="save-line strong big-save">
+                💰 Você economiza {formatBRL(savings)}
+                {discount ? ` (${discount}% OFF)` : ""}
               </div>
+            ) : null}
+            {isLowestPrice ? (
+              <div className="lowest-note">🏆 É o menor preço já registrado aqui!</div>
             ) : null}
           </div>
 
+          {product.coupon_code ? (
+            <div style={{ margin: "12px 0" }}>
+              <CopyCoupon code={product.coupon_code} note={product.coupon_note} />
+              <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
+                🎟️ Copie o código e aplique no carrinho da loja para pagar ainda menos.
+              </p>
+            </div>
+          ) : null}
+
           <div className="cta-row">
             <a className="btn" href={`/api/clicks?product=${product.id}`}>
-              🛒 Ir para a loja e aproveitar
+              🛒 Pegar essa oferta
             </a>
           </div>
           <p className="muted" style={{ fontSize: 13.5, margin: 0 }}>
-            ⚡ Preço e estoque podem mudar na loja — garanta o seu enquanto
-            durar a oferta.
+            ⚡ Preço conferido em {checkedLabel}; na loja ele pode mudar —
+            aproveite enquanto estiver assim.
           </p>
 
           <div className="trust-row">
-            <span>✅ Preço conferido</span>
+            <span>✅ Preço conferido em {checkedLabel}</span>
             <span>🔒 Compra direto na loja</span>
-            <span>🚚 Entrega pela loja</span>
+            <span>🔗 Link direto para a loja</span>
           </div>
 
           <p className="affiliate-note">
@@ -146,9 +167,12 @@ export default async function ProductPage({
               </thead>
               <tbody>
                 {history.map((h) => (
-                  <tr key={h.id}>
+                  <tr key={h.id} className={lowest !== null && Number(h.price) <= lowest ? "lowest-row" : undefined}>
                     <td>{new Date(h.recorded_at).toLocaleDateString("pt-BR")}</td>
-                    <td style={{ fontWeight: 800 }}>{formatBRL(h.price)}</td>
+                    <td style={{ fontWeight: 800 }}>
+                      {formatBRL(h.price)}
+                      {lowest !== null && Number(h.price) <= lowest ? " 🏆 menor preço" : ""}
+                    </td>
                   </tr>
                 ))}
               </tbody>
