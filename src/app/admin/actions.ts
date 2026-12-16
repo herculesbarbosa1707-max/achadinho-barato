@@ -48,6 +48,8 @@ export async function saveProduct(formData: FormData) {
     affiliate_network: String(formData.get("affiliate_network") ?? "other") as
       | "shopee" | "mercado_livre" | "amazon" | "magalu" | "other",
     category_id: String(formData.get("category_id") ?? "") || null,
+    coupon_code: String(formData.get("coupon_code") ?? "").trim() || null,
+    coupon_note: String(formData.get("coupon_note") ?? "").trim() || null,
     is_active: formData.get("is_active") === "on",
   };
 
