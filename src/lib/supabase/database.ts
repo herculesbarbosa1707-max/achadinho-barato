@@ -29,6 +29,8 @@ export type Product = {
   rating?: number | null;
   sales?: number | null;
   source_keyword?: string | null;
+  coupon_code?: string | null;
+  coupon_note?: string | null;
   created_at: string;
   updated_at: string;
   categories?: Category | null;
@@ -37,7 +39,7 @@ export type Product = {
 export type PostDraft = {
   id: string;
   product_id: string | null;
-  channel: "threads" | "instagram";
+  channel: "threads" | "instagram" | "facebook";
   text: string;
   image_url: string | null;
   link: string;
@@ -114,6 +116,8 @@ export type Database = {
           rating?: number | null;
           sales?: number | null;
           source_keyword?: string | null;
+          coupon_code?: string | null;
+          coupon_note?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -134,6 +138,8 @@ export type Database = {
           rating?: number | null;
           sales?: number | null;
           source_keyword?: string | null;
+          coupon_code?: string | null;
+          coupon_note?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -192,7 +198,7 @@ export type Database = {
         Insert: {
           id?: string;
           product_id?: string | null;
-          channel: "threads" | "instagram";
+          channel: "threads" | "instagram" | "facebook";
           text: string;
           image_url?: string | null;
           link: string;
@@ -204,7 +210,7 @@ export type Database = {
         Update: {
           id?: string;
           product_id?: string | null;
-          channel?: "threads" | "instagram";
+          channel?: "threads" | "instagram" | "facebook";
           text?: string;
           image_url?: string | null;
           link?: string;
