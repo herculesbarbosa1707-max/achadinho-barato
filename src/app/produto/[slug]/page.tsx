@@ -266,8 +266,8 @@ export default async function ProductPage({
           </div>
 
           <p className="affiliate-note">
-            Link de afiliado: ao comprar pela loja, o site pode receber uma
-            comissão, sem custo extra para você.
+            🎁 Você finaliza a compra direto na loja, com toda a segurança
+            dela — a gente só te mostra o caminho do preço bom.
           </p>
         </div>
       </div>
