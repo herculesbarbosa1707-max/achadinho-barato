@@ -23,6 +23,20 @@ import { generatePosts } from "./post-generator";
  *   com queda real >=10% ou desconto de vitrine >=30%.
  */
 
+/**
+ * Regra do Hercules (20/12/2026): só entra no Achadinho oferta comprovada —
+ * mais de 100 vendidos E avaliação alta (4,7+). Sem os dois dados provados,
+ * a oferta nova não é importada; produto já no site que cair abaixo do
+ * corte é desativado na reimportação.
+ */
+export const MIN_SALES_EXCLUSIVE = 100;
+export const MIN_RATING = 4.7;
+
+export function passesQualityGate(sales: number | null, rating: number | null): boolean {
+  return sales !== null && sales > MIN_SALES_EXCLUSIVE
+    && rating !== null && rating >= MIN_RATING;
+}
+
 export interface ImportOptions {
   keyword?: string;
   productCatId?: number;
@@ -103,8 +117,19 @@ export async function importShopeeOffers(opts: ImportOptions = {}): Promise<Impo
 
   const items: ImportedItem[] = [];
   let created = 0, updated = 0, unchanged = 0, draftsCreated = 0;
+  let skippedQuality = 0;
 
   for (const offer of offers) {
+    if (!passesQualityGate(offer.sales, offer.ratingStar)) {
+      skippedQuality++;
+      // Já estava no site e agora está provado abaixo do corte: desativa.
+      // Dado ausente (null) não desativa — só barra a entrada de novo.
+      if (offer.sales !== null && offer.ratingStar !== null) {
+        await supabase.from("products").update({ is_active: false })
+          .eq("affiliate_network", "shopee").eq("external_id", offer.externalId);
+      }
+      continue;
+    }
     const affiliateUrl = await affiliateLinkFor(offer, opts.categorySlug);
     const slug = `${slugify(offer.productName).slice(0, 70)}-${offer.itemId}`;
     const payload = {
@@ -214,6 +239,9 @@ export async function importShopeeOffers(opts: ImportOptions = {}): Promise<Impo
     });
   }
 
+  if (skippedQuality > 0) {
+    warnings.push(`${skippedQuality} oferta(s) barrada(s) pelo corte de qualidade (>100 vendidos e avaliação 4,7+).`);
+  }
   return {
     mode, keyword, found: offers.length,
     created, updated, unchanged, draftsCreated, items, warnings,
@@ -229,6 +257,8 @@ export async function generateDraftsFromProducts(limit = 10): Promise<{
     .from("products")
     .select("id, title, image_url, original_price, current_price, affiliate_url, rating, sales, coupon_code, coupon_note")
     .eq("is_active", true)
+    .gt("sales", MIN_SALES_EXCLUSIVE)
+    .gte("rating", MIN_RATING)
     .order("updated_at", { ascending: false })
     .limit(limit);
   let draftsCreated = 0;
