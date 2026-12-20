@@ -159,3 +159,51 @@ footer.site .legal{border-top:1px solid rgba(255,255,255,.12);margin-top:28px;pa
 .lowest-note{margin-top:8px;font-size:14px;font-weight:900;color:#047857}
 tr.lowest-row td{background:#dcfce7;color:#065f46}
 @media(prefers-reduced-motion:reduce){.off-badge.pulse{animation:none}.card,.card .thumb img{transition:none}}
+
+/* ===== Tema natalino: neve caindo, pisca-pisca e gelinho nos elementos ===== */
+:root{--xmas-green:#0b6e3f;--xmas-red:#c81e1e;--xmas-gold:#f5b301;--ice:#eaf6ff}
+body{background:linear-gradient(180deg,#fff7f2 0%,#f3fbf5 55%,#faf8fc 100%)}
+.snow{position:fixed;inset:0;z-index:60;pointer-events:none;overflow:hidden}
+.snow span{position:absolute;top:-12px;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(190,225,255,.95),0 0 2px #fff;opacity:.92;animation-name:snow-fall;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes snow-fall{0%{transform:translate3d(0,-12px,0)}100%{transform:translate3d(var(--drift,20px),105vh,0)}}
+.xmas-lights{position:sticky;top:0;z-index:55;display:flex;justify-content:space-between;padding:0 6px;height:16px;margin-bottom:-16px;pointer-events:none}
+.xmas-lights .bulb{width:9px;height:9px;margin-top:5px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;position:relative;animation:bulb-twinkle 1.1s ease-in-out infinite alternate}
+.xmas-lights .bulb::before{content:"";position:absolute;top:-6px;left:50%;width:2px;height:6px;background:rgba(20,60,35,.55);transform:translateX(-50%)}
+.bulb.b0{background:#ff3b30;box-shadow:0 0 10px 3px rgba(255,59,48,.75)}
+.bulb.b1{background:#ffd60a;box-shadow:0 0 10px 3px rgba(255,214,10,.75)}
+.bulb.b2{background:#2ee66b;box-shadow:0 0 10px 3px rgba(46,230,107,.75)}
+.bulb.b3{background:#38b6ff;box-shadow:0 0 10px 3px rgba(56,182,255,.75)}
+.bulb.b4{background:#ff7ad9;box-shadow:0 0 10px 3px rgba(255,122,217,.75)}
+@keyframes bulb-twinkle{from{filter:brightness(.65);transform:scale(.88)}to{filter:brightness(1.35);transform:scale(1.12)}}
+.topbar{background:linear-gradient(92deg,#063d24,var(--xmas-green) 55%,#0e9f6e)}
+.topbar b{color:#ffe08a}
+header.site{background:linear-gradient(92deg,#b91c1c 0%,var(--brand) 48%,#ff7337 100%)}
+/* gelinho: neve acumulada no topo dos elementos */
+header.site .row,footer.site .cols>div:first-child{position:relative}
+.card,.detail,.top-discounts,.searchbar,.empty,.table-wrap,form.form{position:relative}
+.card::before,.detail::before,.top-discounts::before,.searchbar::before{
+  content:"";position:absolute;left:6px;right:6px;top:-7px;height:14px;z-index:3;pointer-events:none;
+  background:
+    radial-gradient(ellipse 34px 11px at 8% 100%,#fff 62%,transparent 63%),
+    radial-gradient(ellipse 46px 13px at 30% 100%,#fff 62%,transparent 63%),
+    radial-gradient(ellipse 38px 10px at 55% 100%,#f4faff 62%,transparent 63%),
+    radial-gradient(ellipse 50px 14px at 78% 100%,#fff 62%,transparent 63%),
+    radial-gradient(ellipse 30px 10px at 95% 100%,#eef7ff 62%,transparent 63%);
+  filter:drop-shadow(0 2px 2px rgba(140,190,230,.45));
+}
+.card{overflow:visible}
+.card .thumb{border-radius:var(--radius) var(--radius) 0 0}
+.card::after{content:"❄";position:absolute;top:8px;right:10px;z-index:3;color:#dff2ff;font-size:15px;text-shadow:0 1px 4px rgba(80,150,200,.8);animation:flake-spin 7s linear infinite;pointer-events:none}
+@keyframes flake-spin{to{transform:rotate(360deg)}}
+.btn,.searchbar button{position:relative}
+.btn::before{content:"";position:absolute;left:10%;right:10%;top:-5px;height:9px;pointer-events:none;
+  background:radial-gradient(ellipse 26px 8px at 20% 100%,#fff 62%,transparent 63%),radial-gradient(ellipse 34px 9px at 55% 100%,#fff 62%,transparent 63%),radial-gradient(ellipse 24px 8px at 85% 100%,#f2f9ff 62%,transparent 63%);
+  filter:drop-shadow(0 1px 1px rgba(140,190,230,.5))}
+.hero{background:radial-gradient(560px 300px at 88% -40px,rgba(245,179,1,.32),transparent 60%),radial-gradient(700px 380px at -10% 110%,rgba(11,110,63,.18),transparent 60%),linear-gradient(180deg,#fff6f1 0%,#f2fbf4 100%)}
+.hero .kicker{border-color:#bfe6cc;color:var(--xmas-green)}
+.promo-bar{background:linear-gradient(92deg,#063d24,#0b6e3f 45%,#c81e1e 100%)}
+.cat-pills a.active{background:linear-gradient(92deg,#0b6e3f,#0e9f6e)}
+footer.site{background:linear-gradient(180deg,#12251b,var(--ink))}
+footer.site .fine-print{margin:10px 0 0;font-size:11.5px;color:#8f89a8}
+@media(max-width:560px){.snow span:nth-child(n+19){display:none}.xmas-lights .bulb:nth-child(n+17){display:none}}
+@media(prefers-reduced-motion:reduce){.snow{display:none}.xmas-lights .bulb,.card::after{animation:none}}

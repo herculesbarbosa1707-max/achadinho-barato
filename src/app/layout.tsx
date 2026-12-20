@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import JsonLd from "@/components/JsonLd";
+import ChristmasDecor from "@/components/ChristmasDecor";
 import {
   OG_IMAGE,
   SITE_DESCRIPTION,
@@ -102,8 +103,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR">
       <body>
         <JsonLd data={websiteJsonLd} />
+        <ChristmasDecor />
         <div className="topbar">
-          🔥 Achados novos <b>todo dia</b> — preço conferido antes de postar
+          🎄 Achados de Natal <b>todo dia</b> — presente bom pagando menos 🎁
         </div>
         <header className="site">
           <div className="container row">
@@ -111,7 +113,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <LogoMark />
               <span>
                 Achadinho Barato
-                <small>Achados &amp; ofertas</small>
+                <small>Achados &amp; ofertas 🎄</small>
               </span>
             </Link>
             <nav>
@@ -142,17 +144,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <Link href="/?ordem=maior-preco">Maior preço</Link>
               </div>
               <div>
-                <h4>Transparência</h4>
+                <h4>Como funciona</h4>
                 <p style={{ margin: 0 }}>
-                  Os links são de afiliado: ao comprar pela loja, podemos
-                  receber uma comissão, sem custo extra para você. Preços e
-                  disponibilidade podem mudar na loja.
+                  A gente garimpa, confere o preço e te leva direto pra loja
+                  pra finalizar a compra com segurança. Preços e
+                  disponibilidade podem mudar por lá.
+                </p>
+                <p className="fine-print">
+                  Comprando pelos nossos links, a loja pode nos recompensar —
+                  sem custo extra pra você. ❤️
                 </p>
               </div>
             </div>
             <div className="legal">
               <span>© {new Date().getFullYear()} Achadinho Barato</span>
-              <span>Feito para quem ama um achadinho 🛒</span>
+              <span>Feito para quem ama um achadinho 🎄🛒</span>
             </div>
           </div>
         </footer>
