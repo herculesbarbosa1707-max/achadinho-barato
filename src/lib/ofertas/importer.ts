@@ -5,6 +5,7 @@ import {
   type ShopeeOffer,
 } from "../affiliates/shopee";
 import { slugify } from "../format";
+import { isSameProduct } from "./dedup";
 import { createServiceClient } from "../supabase/server";
 import { detectPriceDrop, type PriceDrop } from "./price-radar";
 import { generatePosts } from "./post-generator";
@@ -118,6 +119,17 @@ export async function importShopeeOffers(opts: ImportOptions = {}): Promise<Impo
   const items: ImportedItem[] = [];
   let created = 0, updated = 0, unchanged = 0, draftsCreated = 0;
   let skippedQuality = 0;
+  let skippedDuplicate = 0;
+
+  // Vitrine sem bloco repetido (25/12): variante nova de produto que já
+  // está ativo não entra. O mesmo external_id continua atualizando
+  // preço normalmente; só a variante de outro anúncio é barrada.
+  const { data: activeRows } = await supabase
+    .from("products")
+    .select("title, external_id, image_url")
+    .eq("is_active", true)
+    .eq("affiliate_network", "shopee");
+  const activeCatalog = [...(activeRows ?? [])];
 
   for (const offer of offers) {
     if (!passesQualityGate(offer.sales, offer.ratingStar)) {
@@ -128,6 +140,20 @@ export async function importShopeeOffers(opts: ImportOptions = {}): Promise<Impo
         await supabase.from("products").update({ is_active: false })
           .eq("affiliate_network", "shopee").eq("external_id", offer.externalId);
       }
+      continue;
+    }
+    const isKnownListing = activeCatalog.some(
+      (row) => row.external_id === offer.externalId,
+    );
+    if (
+      !isKnownListing &&
+      activeCatalog.some(
+        (row) =>
+          (offer.imageUrl && row.image_url === offer.imageUrl) ||
+          isSameProduct(offer.productName, row.title),
+      )
+    ) {
+      skippedDuplicate++;
       continue;
     }
     const affiliateUrl = await affiliateLinkFor(offer, opts.categorySlug);
@@ -229,7 +255,14 @@ export async function importShopeeOffers(opts: ImportOptions = {}): Promise<Impo
       }
     }
 
-    if (action === "created") created++;
+    if (action === "created") {
+      created++;
+      activeCatalog.push({
+        title: offer.productName,
+        external_id: offer.externalId,
+        image_url: offer.imageUrl,
+      });
+    }
     else if (action === "updated") updated++;
     else unchanged++;
     draftsCreated += itemDrafts;
@@ -239,6 +272,9 @@ export async function importShopeeOffers(opts: ImportOptions = {}): Promise<Impo
     });
   }
 
+  if (skippedDuplicate > 0) {
+    warnings.push(`${skippedDuplicate} variante(s) barrada(s): produto já ativo na vitrine (sem repetição em bloco).`);
+  }
   if (skippedQuality > 0) {
     warnings.push(`${skippedQuality} oferta(s) barrada(s) pelo corte de qualidade (>100 vendidos e avaliação 4,7+).`);
   }
