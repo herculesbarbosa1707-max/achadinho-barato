@@ -4,6 +4,7 @@ import JsonLd from "@/components/JsonLd";
 import OfferCard from "@/components/OfferCard";
 import OfertasDoDia from "@/components/OfertasDoDia";
 import { discountPercent, formatBRL } from "@/lib/format";
+import { dedupeProducts, interleaveByTheme } from "@/lib/ofertas/dedup";
 import { absoluteUrl, SITE_NAME } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
 
@@ -96,15 +97,22 @@ export default async function Home({
   else query = query.order("created_at", { ascending: false });
 
   const { data: fetched, error } = await query;
-  const products =
+  const sorted =
     ordem === "maior-desconto"
       ? [...(fetched ?? [])].sort(
           (a, b) =>
             (discountPercent(b.original_price, b.current_price) ?? 0) -
             (discountPercent(a.original_price, a.current_price) ?? 0),
         )
-      : fetched;
-  const total = products?.length ?? 0;
+      : (fetched ?? []);
+  // Vitrine sem repetição em bloco: variantes do mesmo produto viram um
+  // card só (o de menor preço). Na busca, mantém as variantes para
+  // comparar preço. Na ordem padrão, intercala temas/categorias para os
+  // primeiros cards virem misturados, não em bloco de importação.
+  const deduped = q ? sorted : dedupeProducts(sorted);
+  const products =
+    !q && ordem === "recentes" ? interleaveByTheme(deduped) : deduped;
+  const total = products.length;
 
   // Menor preço real por produto (histórico) + economia total das ofertas exibidas.
   const ids = (products ?? []).map((p) => p.id);
@@ -137,6 +145,12 @@ export default async function Home({
         (discountPercent(a.original_price, a.current_price) ?? 0),
     )
     .slice(0, 8);
+  // Quem já aparece na faixa de maior desconto não repete na grade.
+  const showTopDiscounts = !q && !categoria && topDiscounts.length >= 4;
+  const topIds = new Set(topDiscounts.map((p) => p.id));
+  const gridProducts = showTopDiscounts
+    ? products.filter((p) => !topIds.has(p.id))
+    : products;
   const todayLabel = new Date().toLocaleDateString("pt-BR", {
     day: "2-digit",
     month: "2-digit",
@@ -215,7 +229,7 @@ export default async function Home({
           ))}
         </nav>
 
-        {!q && !categoria && topDiscounts.length >= 4 ? (
+        {showTopDiscounts ? (
           <section className="top-discounts" aria-label="Achados com maior desconto">
             <div className="section-head">
               <h2>⚡ Achados com maior desconto</h2>
@@ -291,7 +305,7 @@ export default async function Home({
         ) : null}
 
         <div className="grid">
-          {(products ?? []).map((p) => (
+          {gridProducts.map((p) => (
             <OfferCard key={p.id} product={p} isLowestPrice={isLowest(p)} />
           ))}
         </div>
